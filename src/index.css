@@ -338,6 +338,11 @@ button {
   }
 }
 
+html.force-landscape .landscape-gate {
+  display: none !important;
+  pointer-events: none !important;
+}
+
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 480px) {
   .letter-sheet {
     padding-top: 3vh;

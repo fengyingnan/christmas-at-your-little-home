@@ -1,39 +1,64 @@
 import { useEffect, useState } from 'react'
 
-/** Phones often never update the orientation media query. The viewport size does. */
-function portraitPhone() {
-  if (!window.matchMedia('(pointer: coarse)').matches) return false
-  const width = window.visualViewport?.width ?? window.innerWidth
-  const height = window.visualViewport?.height ?? window.innerHeight
-  return height > width + 40
+function liveSize() {
+  const view = window.visualViewport
+  return {
+    width: view?.width ?? window.innerWidth,
+    height: view?.height ?? window.innerHeight,
+  }
+}
+
+/** True once the phone is sideways. iPhone often skips the resize event, so size is read live. */
+function isLandscape() {
+  const { width, height } = liveSize()
+  if (width > height) return true
+  const angle = screen.orientation?.angle ?? Number(window.orientation ?? 0)
+  return Math.abs(angle) === 90
+}
+
+function showGate() {
+  const coarse = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window
+  return coarse && !isLandscape()
 }
 
 export function LandscapeGate() {
-  const [portrait, setPortrait] = useState(portraitPhone)
+  const [visible, setVisible] = useState(showGate)
 
   useEffect(() => {
-    const timers: number[] = []
-    const update = () => setPortrait(portraitPhone())
-    const later = () => {
-      update()
-      timers.splice(0).forEach((id) => window.clearTimeout(id))
-      for (const ms of [60, 240, 600]) timers.push(window.setTimeout(update, ms))
+    let frame = 0
+    const apply = () => {
+      const landscape = isLandscape()
+      document.documentElement.classList.toggle('force-landscape', landscape)
+      setVisible(showGate())
+      if (!landscape) return
+      document.querySelectorAll<HTMLElement>('.landscape-gate').forEach((node) => {
+        node.style.setProperty('display', 'none', 'important')
+        node.hidden = true
+      })
     }
-    update()
-    window.addEventListener('resize', later)
-    window.addEventListener('orientationchange', later)
-    window.visualViewport?.addEventListener('resize', later)
-    screen.orientation?.addEventListener('change', later)
+    const onChange = () => {
+      apply()
+      requestAnimationFrame(apply)
+    }
+    const loop = () => {
+      apply()
+      frame = requestAnimationFrame(loop)
+    }
+    apply()
+    window.addEventListener('resize', onChange)
+    window.addEventListener('orientationchange', onChange)
+    window.visualViewport?.addEventListener('resize', onChange)
+    frame = requestAnimationFrame(loop)
     return () => {
-      timers.forEach((id) => window.clearTimeout(id))
-      window.removeEventListener('resize', later)
-      window.removeEventListener('orientationchange', later)
-      window.visualViewport?.removeEventListener('resize', later)
-      screen.orientation?.removeEventListener('change', later)
+      cancelAnimationFrame(frame)
+      window.removeEventListener('resize', onChange)
+      window.removeEventListener('orientationchange', onChange)
+      window.visualViewport?.removeEventListener('resize', onChange)
+      document.documentElement.classList.remove('force-landscape')
     }
   }, [])
 
-  if (!portrait) return null
+  if (!visible) return null
   return (
     <div className="landscape-gate">
       <p>请把手机横过来</p>
