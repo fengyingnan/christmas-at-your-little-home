@@ -1,8 +1,18 @@
 import { useEffect, useState } from 'react'
 
-/** Layout viewport only. visualViewport and orientation.angle stay stale on iPhone. */
+/**
+ * iPhone Safari often keeps innerWidth in portrait and screen.orientation.angle at 0.
+ * Any one live signal is enough. A stale portrait reading must not veto the others.
+ */
 function isLandscape() {
-  return window.innerWidth > window.innerHeight
+  if (window.innerWidth > window.innerHeight) return true
+  const view = window.visualViewport
+  if (view && view.width > view.height) return true
+  const turned = Number(window.orientation)
+  if (turned === 90 || turned === -90) return true
+  const type = screen.orientation?.type ?? ''
+  if (type.startsWith('landscape')) return true
+  return window.matchMedia('(orientation: landscape)').matches
 }
 
 function showGate() {
@@ -33,14 +43,21 @@ export function LandscapeGate() {
       apply()
       frame = requestAnimationFrame(loop)
     }
+    const landscapeQuery = window.matchMedia('(orientation: landscape)')
     apply()
     window.addEventListener('resize', onChange)
     window.addEventListener('orientationchange', onChange)
+    window.visualViewport?.addEventListener('resize', onChange)
+    landscapeQuery.addEventListener('change', onChange)
+    screen.orientation?.addEventListener('change', onChange)
     frame = requestAnimationFrame(loop)
     return () => {
       cancelAnimationFrame(frame)
       window.removeEventListener('resize', onChange)
       window.removeEventListener('orientationchange', onChange)
+      window.visualViewport?.removeEventListener('resize', onChange)
+      landscapeQuery.removeEventListener('change', onChange)
+      screen.orientation?.removeEventListener('change', onChange)
       document.documentElement.classList.remove('force-landscape')
     }
   }, [])

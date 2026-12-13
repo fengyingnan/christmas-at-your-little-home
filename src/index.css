@@ -338,6 +338,12 @@ button {
   }
 }
 
+@media (pointer: coarse) and (orientation: landscape) {
+  .landscape-gate {
+    display: none;
+  }
+}
+
 html.force-landscape .landscape-gate {
   display: none !important;
   pointer-events: none !important;
