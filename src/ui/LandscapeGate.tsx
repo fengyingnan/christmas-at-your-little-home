@@ -1,33 +1,35 @@
 import { useEffect, useState } from 'react'
 
+/** Phones often never update the orientation media query. The viewport size does. */
+function portraitPhone() {
+  if (!window.matchMedia('(pointer: coarse)').matches) return false
+  const width = window.visualViewport?.width ?? window.innerWidth
+  const height = window.visualViewport?.height ?? window.innerHeight
+  return height > width + 40
+}
+
 export function LandscapeGate() {
-  const [portrait, setPortrait] = useState(false)
+  const [portrait, setPortrait] = useState(portraitPhone)
 
   useEffect(() => {
-    const coarse = window.matchMedia('(pointer: coarse)')
-    const portraitQuery = window.matchMedia('(orientation: portrait)')
-    const update = () => {
-      const coarseNow = window.matchMedia('(pointer: coarse)').matches
-      const portraitNow = window.matchMedia('(orientation: portrait)').matches
-      setPortrait(coarseNow && portraitNow)
+    const timers: number[] = []
+    const update = () => setPortrait(portraitPhone())
+    const later = () => {
+      update()
+      timers.splice(0).forEach((id) => window.clearTimeout(id))
+      for (const ms of [60, 240, 600]) timers.push(window.setTimeout(update, ms))
     }
     update()
-    coarse.addEventListener('change', update)
-    portraitQuery.addEventListener('change', update)
-    window.addEventListener('resize', update)
-    window.addEventListener('orientationchange', update)
-    const lock = () => {
-      if (!coarse.matches || !screen.orientation?.lock) return
-      void screen.orientation.lock('landscape').catch(() => {})
-    }
-    lock()
-    window.addEventListener('pointerdown', lock)
+    window.addEventListener('resize', later)
+    window.addEventListener('orientationchange', later)
+    window.visualViewport?.addEventListener('resize', later)
+    screen.orientation?.addEventListener('change', later)
     return () => {
-      coarse.removeEventListener('change', update)
-      portraitQuery.removeEventListener('change', update)
-      window.removeEventListener('resize', update)
-      window.removeEventListener('orientationchange', update)
-      window.removeEventListener('pointerdown', lock)
+      timers.forEach((id) => window.clearTimeout(id))
+      window.removeEventListener('resize', later)
+      window.removeEventListener('orientationchange', later)
+      window.visualViewport?.removeEventListener('resize', later)
+      screen.orientation?.removeEventListener('change', later)
     }
   }, [])
 
