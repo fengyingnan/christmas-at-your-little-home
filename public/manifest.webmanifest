@@ -1,0 +1,9 @@
+{
+  "name": "圣诞快乐 · 欢迎回家",
+  "short_name": "欢迎回家",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#14110e",
+  "theme_color": "#14110e",
+  "start_url": "."
+}

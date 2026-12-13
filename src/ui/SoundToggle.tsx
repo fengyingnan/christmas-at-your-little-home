@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { isMuted, toggleMute } from '../game/audio.ts'
+import { isAudible, isMuted, kickAudio, toggleMute } from '../game/audio.ts'
 
 export function SoundToggle() {
   const [muted, setMuted] = useState(isMuted)
@@ -9,6 +9,15 @@ export function SoundToggle() {
       type="button"
       className="sound-toggle"
       aria-label={muted ? '打开声音' : '静音'}
+      onPointerDown={(event) => {
+        event.stopPropagation()
+        // A tap before anything is audible must start the music, not mute it.
+        if (!isAudible()) {
+          event.preventDefault()
+          kickAudio(true)
+          setMuted(false)
+        }
+      }}
       onClick={() => setMuted(toggleMute())}
     >
       {muted ? <SpeakerOff /> : <SpeakerOn />}

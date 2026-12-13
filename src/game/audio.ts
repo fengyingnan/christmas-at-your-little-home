@@ -25,9 +25,12 @@ let brushNode: { source: AudioBufferSourceNode; gain: GainNode } | null = null
 let pendingBell = false
 let armed = false
 
+let audible = false
+
 function context(): AudioContext {
   if (ctx && master) return ctx
-  ctx = new AudioContext()
+  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  ctx = new AudioCtx()
   master = ctx.createGain()
   master.gain.value = muted ? 0 : 1
   master.connect(ctx.destination)
@@ -41,30 +44,50 @@ async function loadBuffers() {
       const entries = await Promise.all(
         (Object.keys(FILES) as (keyof typeof FILES)[]).map(async (name) => {
           const response = await fetch(FILES[name])
+          if (!response.ok) throw new Error(name)
           const data = await response.arrayBuffer()
-          const buffer = await audio.decodeAudioData(data)
+          const buffer = await audio.decodeAudioData(data.slice(0))
           return [name, buffer] as const
         }),
       )
       buffers = Object.fromEntries(entries)
-    })()
+    })().catch((error) => {
+      loading = null
+      throw error
+    })
   }
   await loading
 }
 
-async function running() {
-  const audio = context()
-  if (audio.state === 'suspended') await audio.resume()
-  await loadBuffers()
-  if (audio.state !== 'running') return false
-  startMusicAndSnow()
-  startFire()
-  syncBrush()
-  if (pendingBell) {
-    pendingBell = false
-    playBuffer('bell', 0.4)
+/** Resume inside the gesture, then start the music as soon as the buffers exist. */
+export function kickAudio(fromGesture: boolean) {
+  let audio: AudioContext
+  try {
+    audio = context()
+  } catch {
+    return
   }
-  return true
+  if (audio.state === 'suspended') void audio.resume()
+  void (async () => {
+    try {
+      await loadBuffers()
+      if (audio.state === 'suspended') await audio.resume()
+      if (audio.state !== 'running') return
+      startMusicAndSnow()
+      startFire()
+      syncBrush()
+      if (pendingBell) {
+        pendingBell = false
+        playBuffer('bell', 0.4)
+      }
+    } catch {
+      if (fromGesture) loading = null
+    }
+  })()
+}
+
+export function isAudible() {
+  return audible
 }
 
 function startLoop(name: 'music' | 'snow' | 'fire', level: number) {
@@ -86,6 +109,7 @@ function startMusicAndSnow() {
   if (musicOn) return
   if (!buffers.music || !buffers.snow) return
   musicOn = true
+  audible = true
   startLoop('music', 0.22)
   startLoop('snow', 0.1)
 }
@@ -133,29 +157,42 @@ export function isMuted() {
 }
 
 export function bootAudio() {
-  void running()
+  kickAudio(false)
   if (armed) return
   armed = true
-  const unlock = () => {
-    void running()
-  }
-  window.addEventListener('pointerdown', unlock)
-  window.addEventListener('keydown', unlock)
+  const unlock = () => kickAudio(true)
+  window.addEventListener('pointerdown', unlock, true)
+  window.addEventListener('touchstart', unlock, true)
+  window.addEventListener('keydown', unlock, true)
+  document.addEventListener('WeixinJSBridgeReady', unlock, false)
 }
 
 export function toggleMute() {
+  // Nothing is playing yet. This tap should start the sound, not silence it.
+  if (!audible) {
+    muted = false
+    localStorage.setItem(MUTE_KEY, '0')
+    try {
+      context()
+    } catch {
+      return false
+    }
+    if (master && ctx) master.gain.setTargetAtTime(1, ctx.currentTime, 0.03)
+    kickAudio(true)
+    return false
+  }
   muted = !muted
   localStorage.setItem(MUTE_KEY, muted ? '1' : '0')
   context()
   if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.03)
-  if (!muted) void running()
+  if (!muted) kickAudio(true)
   return muted
 }
 
 export function beginBrush(video: HTMLVideoElement) {
   brushVideo = video
   brushWanted = true
-  void running()
+  kickAudio(false)
 }
 
 export function endBrush(fadeMs: number) {
@@ -175,11 +212,15 @@ export function endBrush(fadeMs: number) {
 export function startFireplace() {
   fireWanted = true
   startFire()
-  void running()
+  kickAudio(false)
 }
 
 export function playBell() {
-  context()
+  try {
+    context()
+  } catch {
+    return
+  }
   if (ctx) void ctx.resume()
   if (ctx?.state === 'running' && buffers.bell) {
     pendingBell = false
@@ -187,5 +228,5 @@ export function playBell() {
     return
   }
   pendingBell = true
-  void running()
+  kickAudio(true)
 }

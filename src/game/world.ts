@@ -28,13 +28,17 @@ let roomObjectUrl: Promise<string> | null = null
 export function loadRoomUrl() {
   if (import.meta.env.DEV) return Promise.resolve(ROOM_URL)
   if (!roomObjectUrl) {
-    roomObjectUrl = Promise.all(
-      ROOM_PART_URLS.map(async (url) => {
+    roomObjectUrl = (async () => {
+      const chunks: Blob[] = []
+      for (const url of ROOM_PART_URLS) {
         const response = await fetch(url)
         if (!response.ok) throw new Error(`小屋模型没有加载出来 (${response.status})`)
-        return response.arrayBuffer()
-      }),
-    ).then((parts) => URL.createObjectURL(new Blob(parts, { type: 'model/gltf-binary' })))
+        chunks.push(await response.blob())
+      }
+      const blob = new Blob(chunks, { type: 'model/gltf-binary' })
+      chunks.length = 0
+      return URL.createObjectURL(blob)
+    })()
   }
   return roomObjectUrl
 }

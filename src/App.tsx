@@ -10,6 +10,7 @@ import { TouchStick } from './ui/TouchStick.tsx'
 import { TreeHud } from './ui/TreeHud.tsx'
 import { ExploreMark } from './ui/ExploreMark.tsx'
 import { IntroSequence } from './ui/IntroSequence.tsx'
+import { LandscapeGate } from './ui/LandscapeGate.tsx'
 import { SoundToggle } from './ui/SoundToggle.tsx'
 
 export default function App() {
@@ -31,6 +32,7 @@ export default function App() {
       <MailboxLetter />
       <IntroSequence />
       <ExploreMark />
+      <LandscapeGate />
       <SoundToggle />
       <GuestbookNotice />
     </div>

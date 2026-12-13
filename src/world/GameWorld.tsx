@@ -294,6 +294,13 @@ function Cottage() {
     setRig(buildRig(gltf.scene))
   }, [gltf])
 
+  useEffect(() => {
+    if (import.meta.env.DEV) return
+    void loadRoomUrl().then((url) => {
+      if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+    })
+  }, [gltf])
+
   return (
     <>
       <primitive object={gltf.scene} />
@@ -833,7 +840,7 @@ function Daylight() {
   return <hemisphereLight ref={hemi} args={['#8aa4c8', '#1a120e', 0.1]} />
 }
 
-const FLAKES = 1100
+const FLAKES = window.matchMedia('(pointer: coarse)').matches ? 360 : 1100
 const FALL_TOP = 3.1
 const FALL_BOTTOM = 0.08
 const FALL_SPAN = FALL_TOP - FALL_BOTTOM
@@ -889,15 +896,24 @@ function FallingSnow({ rig }: { rig: Rig }) {
   )
 }
 
+const mobileGpu = window.matchMedia('(pointer: coarse)').matches
+
 export function GameWorld() {
   return (
     <Canvas
-      dpr={[1, 1.5]}
+      dpr={mobileGpu ? 1 : [1, 1.5]}
       shadows={false}
       camera={{ fov: 52, near: 0.08, far: 40, position: [0, 1.7, 3] }}
-      gl={{ antialias: true, powerPreference: 'high-performance' }}
+      gl={{
+        antialias: !mobileGpu,
+        powerPreference: mobileGpu ? 'default' : 'high-performance',
+        failIfMajorPerformanceCaveat: false,
+      }}
       onCreated={({ gl }) => {
         gl.toneMappingExposure = 1.05
+        gl.domElement.addEventListener('webglcontextlost', (event) => {
+          event.preventDefault()
+        })
       }}
     >
       <Daylight />
