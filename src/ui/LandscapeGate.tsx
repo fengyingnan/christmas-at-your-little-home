@@ -1,19 +1,8 @@
 import { useEffect, useState } from 'react'
 
-function liveSize() {
-  const view = window.visualViewport
-  return {
-    width: view?.width ?? window.innerWidth,
-    height: view?.height ?? window.innerHeight,
-  }
-}
-
-/** True once the phone is sideways. iPhone often skips the resize event, so size is read live. */
+/** Layout viewport only. visualViewport and orientation.angle stay stale on iPhone. */
 function isLandscape() {
-  const { width, height } = liveSize()
-  if (width > height) return true
-  const angle = screen.orientation?.angle ?? Number(window.orientation ?? 0)
-  return Math.abs(angle) === 90
+  return window.innerWidth > window.innerHeight
 }
 
 function showGate() {
@@ -47,13 +36,11 @@ export function LandscapeGate() {
     apply()
     window.addEventListener('resize', onChange)
     window.addEventListener('orientationchange', onChange)
-    window.visualViewport?.addEventListener('resize', onChange)
     frame = requestAnimationFrame(loop)
     return () => {
       cancelAnimationFrame(frame)
       window.removeEventListener('resize', onChange)
       window.removeEventListener('orientationchange', onChange)
-      window.visualViewport?.removeEventListener('resize', onChange)
       document.documentElement.classList.remove('force-landscape')
     }
   }, [])
