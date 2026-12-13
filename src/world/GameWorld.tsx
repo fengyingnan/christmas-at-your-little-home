@@ -1,12 +1,12 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { use, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Box3, Color, DirectionalLight, HemisphereLight, InstancedMesh, Light, Mesh, Object3D, PerspectiveCamera, PointLight, Raycaster, Vector2, Vector3, type Group, type Intersection, type Material } from 'three'
 import { daylightNow } from '../game/daylight.ts'
 import { playGate } from '../game/gate.ts'
 import { items } from '../game/content.ts'
 import { unhungRewards, useGame, type BellKind } from '../game/store.ts'
-import { HOOK_PREFIX, ROOM_URL, getHookCount, hookIndex, interactId, isCollider, publicAsset, setHookCount } from '../game/world.ts'
+import { HOOK_PREFIX, ROOM_URL, getHookCount, hookIndex, interactId, isCollider, loadRoomUrl, publicAsset, setHookCount } from '../game/world.ts'
 import { pointerState, stickState, worldBridge } from '../game/worldBridge.ts'
 import { MailEnvelope } from './MailEnvelope.tsx'
 
@@ -286,7 +286,7 @@ function WindowFill({ scene }: { scene: Group }) {
 }
 
 function Cottage() {
-  const gltf = useGLTF(ROOM_URL)
+  const gltf = useGLTF(use(loadRoomUrl()))
   const [rig, setRig] = useState<Rig | null>(null)
 
   useLayoutEffect(() => {
@@ -701,7 +701,7 @@ function Hooks({ rig }: { rig: Rig }) {
 const GOLD_BELL_URL = publicAsset('models/SM_Decor_Bell_web.glb')
 const RED_BELL_URL = publicAsset('models/SM_Decor_RedBell_web.glb')
 
-useGLTF.preload(ROOM_URL)
+if (import.meta.env.DEV) useGLTF.preload(ROOM_URL)
 useGLTF.preload(GOLD_BELL_URL)
 useGLTF.preload(RED_BELL_URL)
 

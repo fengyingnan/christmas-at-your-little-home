@@ -14,12 +14,29 @@
  * 点光可以导出。窗上的面光导不出来，游戏会在窗户内侧补一盏暖光。
  */
 
-/** Original room model, hosted as a GitHub Release so it can stay 124MB. */
-export const ROOM_URL =
-  'https://github.com/fengyingnan/christmas-at-your-little-home/releases/download/room-model/room.glb'
-
 export function publicAsset(path: string) {
   return `${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`
+}
+
+/** Local dev serves the whole file. GitHub rejects one file over 100MB, so the site ships three pieces. */
+export const ROOM_URL = publicAsset('models/room.glb')
+
+export const ROOM_PART_URLS = [0, 1, 2].map((index) => publicAsset(`models/room.part${index}`))
+
+let roomObjectUrl: Promise<string> | null = null
+
+export function loadRoomUrl() {
+  if (import.meta.env.DEV) return Promise.resolve(ROOM_URL)
+  if (!roomObjectUrl) {
+    roomObjectUrl = Promise.all(
+      ROOM_PART_URLS.map(async (url) => {
+        const response = await fetch(url)
+        if (!response.ok) throw new Error(`小屋模型没有加载出来 (${response.status})`)
+        return response.arrayBuffer()
+      }),
+    ).then((parts) => URL.createObjectURL(new Blob(parts, { type: 'model/gltf-binary' })))
+  }
+  return roomObjectUrl
 }
 
 export const HOOK_PREFIX = 'HOOK_Tree_'
