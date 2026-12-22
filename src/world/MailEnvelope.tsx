@@ -40,6 +40,11 @@ function slotFromMailbox(scene: Group) {
 }
 
 export function MailEnvelope({ scene }: { scene: Group }) {
+  const ready = useGame((s) => allQuestionsAnswered(s) && unhungRewards(s).length === 0 && !s.letterKept)
+  return ready ? <LoadedEnvelope scene={scene} /> : null
+}
+
+function LoadedEnvelope({ scene }: { scene: Group }) {
   const gltf = useGLTF(ENVELOPE_URL)
   const camera = useThree((s) => s.camera)
   const group = useRef<Group>(null)

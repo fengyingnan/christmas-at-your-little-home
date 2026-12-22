@@ -1,27 +1,30 @@
-import { Component, type ReactNode } from 'react'
+import { Component, Suspense, type ReactNode, type ErrorInfo } from 'react'
 import { GameWorld } from '../world/GameWorld.tsx'
 
-export function GameCanvas() {
+export function GameCanvas({ onReady, onError, lowQuality }: { onReady: () => void; onError: (error: unknown) => void; lowQuality: boolean }) {
   return (
     <div className="game-canvas">
-      <ModelBoundary>
-        <GameWorld />
+      <ModelBoundary onError={onError}>
+        <Suspense fallback={null}>
+          <GameWorld onReady={onReady} onError={onError} lowQuality={lowQuality} />
+        </Suspense>
       </ModelBoundary>
     </div>
   )
 }
 
-class ModelBoundary extends Component<{ children: ReactNode }, { message: string | null }> {
-  state = { message: null as string | null }
+class ModelBoundary extends Component<{ children: ReactNode; onError: (error: unknown) => void }, { failed: boolean }> {
+  state = { failed: false }
 
-  static getDerivedStateFromError(error: unknown) {
-    return { message: error instanceof Error ? error.message : '小屋模型没有加载出来' }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch(error: Error, _info: ErrorInfo) {
+    this.props.onError(error)
   }
 
   render() {
-    if (this.state.message) {
-      return <p className="load-error">小屋模型没有加载出来。{this.state.message}</p>
-    }
-    return this.props.children
+    return this.state.failed ? null : this.props.children
   }
 }

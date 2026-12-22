@@ -12,6 +12,76 @@
   --sans: 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
 }
 
+.welcome-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  background: #26170f;
+  color: #fff1dc;
+}
+
+.welcome-art, .welcome-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.welcome-art {
+  background: url('./assets/cabin-welcome.webp') center 39% / cover no-repeat;
+  animation: welcome-drift 18s ease-in-out infinite alternate;
+}
+
+.welcome-shade {
+  background: linear-gradient(90deg, rgba(25, 13, 8, .9), rgba(35, 17, 9, .55) 43%, rgba(28, 14, 8, .12)),
+    linear-gradient(0deg, rgba(22, 10, 5, .36), transparent 50%);
+}
+
+.welcome-content {
+  position: relative;
+  width: min(520px, 85vw);
+  margin-left: clamp(24px, 8vw, 130px);
+  text-shadow: 0 2px 16px #26140e;
+}
+
+.welcome-eyebrow {
+  font-size: clamp(10px, 1.1vw, 15px);
+  letter-spacing: .22em;
+  color: #f4d294;
+}
+
+.welcome-content h1 {
+  margin: 14px 0;
+  font-family: var(--serif);
+  font-size: clamp(32px, 5vw, 72px);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.welcome-copy, .welcome-note { line-height: 1.65; color: #f0ddc3; }
+.welcome-copy { font-size: clamp(15px, 1.6vw, 21px); }
+.welcome-button {
+  margin-top: 12px;
+  padding: 12px 28px;
+  border-radius: 999px;
+  border: 1px solid #f2d49a;
+  background: linear-gradient(#aa4032, #78251d);
+  color: #fff4e1;
+  box-shadow: 0 5px 22px #1c0e08a0;
+}
+.welcome-status { max-width: 320px; }
+.welcome-quality { display: inline-flex; align-items: center; gap: 5px; margin-left: 14px; font-size: 13px; color: #f0ddc3; }
+.welcome-quality input { accent-color: #b94d36; }
+.welcome-progress { height: 4px; background: #ffffff35; border-radius: 4px; overflow: hidden; }
+.welcome-progress span { display: block; height: 100%; background: #edc27f; transition: width .25s; }
+.welcome-link { margin-top: 8px; border: 0; background: none; color: #ffe1aa; text-decoration: underline; }
+.explore-text { position: absolute; inset: 0; display: grid; place-items: center; color: #fff4de; font-size: 30px; text-shadow: 0 2px 12px #291508; }
+.explore-mark canvas { position: relative; }
+@keyframes welcome-drift { from { transform: scale(1); } to { transform: scale(1.035); } }
+@media (prefers-reduced-motion: reduce) { .welcome-art { animation: none; } }
+
 * {
   box-sizing: border-box;
 }

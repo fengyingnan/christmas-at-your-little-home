@@ -1,3 +1,6 @@
+import roomAssetUrl from '../assets/room-web.glb?url'
+import { ROOM_BYTES } from '../assets/room-meta.ts'
+
 /**
  * Blender 和游戏之间只认这些名字。
  * 场景是 public/models/room.glb，1 个单位 = 1 米，glTF 的 Y 轴朝上。
@@ -15,32 +18,90 @@
  */
 
 export function publicAsset(path: string) {
-  return `${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`
+  const clean = path.replace(/^\//, '')
+  return `${import.meta.env.BASE_URL}${__PUBLIC_ASSET_PATHS__[clean] ?? clean}`
 }
 
-/** Local dev serves the whole file. GitHub rejects one file over 100MB, so the site ships three pieces. */
-export const ROOM_URL = publicAsset('models/room.glb')
+export const ROOM_URL = roomAssetUrl
 
-export const ROOM_PART_URLS = [0, 1, 2].map((index) => publicAsset(`models/room.part${index}`))
+type Progress = { percent: number | null }
+let progress: Progress = { percent: null }
+const listeners = new Set<() => void>()
+let roomPromise: Promise<string> | null = null
+let objectUrl: string | null = null
+let controller: AbortController | null = null
+let generation = 0
 
-let roomObjectUrl: Promise<string> | null = null
+function publish(percent: number | null) {
+  if (progress.percent === percent) return
+  progress = { percent }
+  listeners.forEach((listener) => listener())
+}
 
-export function loadRoomUrl() {
-  if (import.meta.env.DEV) return Promise.resolve(ROOM_URL)
-  if (!roomObjectUrl) {
-    roomObjectUrl = (async () => {
-      const chunks: Blob[] = []
-      for (const url of ROOM_PART_URLS) {
-        const response = await fetch(url)
-        if (!response.ok) throw new Error(`小屋模型没有加载出来 (${response.status})`)
-        chunks.push(await response.blob())
+export const roomProgress = () => progress
+export function subscribeRoomProgress(listener: () => void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+export function resetRoomLoad() {
+  generation += 1
+  controller?.abort()
+  controller = null
+  roomPromise = null
+  if (objectUrl) URL.revokeObjectURL(objectUrl)
+  objectUrl = null
+  publish(null)
+}
+
+/** The parsed scene is cached by the 3D loader, so the download URL can be released. */
+export function releaseRoomDownload() {
+  if (objectUrl) URL.revokeObjectURL(objectUrl)
+  objectUrl = null
+}
+
+/** Share one download between background prefetch and the scene. */
+export function loadRoomUrl(): Promise<string> {
+  if (roomPromise) return roomPromise
+  const current = ++generation
+  const abort = new AbortController()
+  controller = abort
+  const timeout = window.setTimeout(() => abort.abort(), 180000)
+  roomPromise = (async () => {
+    const response = await fetch(ROOM_URL, { signal: abort.signal })
+    if (!response.ok) throw new Error(`小屋模型加载失败 (${response.status})`)
+    const reader = response.body?.getReader()
+    const chunks: ArrayBuffer[] = []
+    let received = 0
+    if (reader) {
+      while (true) {
+        const part = await reader.read()
+        if (part.done) break
+        const copy = new Uint8Array(part.value.byteLength)
+        copy.set(part.value)
+        chunks.push(copy.buffer)
+        received += copy.byteLength
+        publish(Math.min(99, Math.floor(received / ROOM_BYTES * 100)))
       }
-      const blob = new Blob(chunks, { type: 'model/gltf-binary' })
-      chunks.length = 0
-      return URL.createObjectURL(blob)
-    })()
-  }
-  return roomObjectUrl
+    } else {
+      chunks.push(await response.arrayBuffer())
+    }
+    const blob = new Blob(chunks, { type: 'model/gltf-binary' })
+    if (blob.size !== ROOM_BYTES) throw new Error('小屋模型文件不完整')
+    const magic = await blob.slice(0, 4).text()
+    if (magic !== 'glTF') throw new Error('小屋模型文件不完整')
+    if (current !== generation) throw new Error('加载已取消')
+    objectUrl = URL.createObjectURL(blob)
+    publish(null) // Parsing and GPU upload have no reliable percentage.
+    return objectUrl
+  })().catch((error: unknown) => {
+    if (current === generation) { roomPromise = null; publish(null) }
+    throw error
+  }).finally(() => {
+    window.clearTimeout(timeout)
+    if (current === generation) controller = null
+  })
+  return roomPromise
 }
 
 export const HOOK_PREFIX = 'HOOK_Tree_'

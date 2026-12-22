@@ -1,20 +1,21 @@
 import { Bounds, Center, useGLTF } from '@react-three/drei'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
+import { Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Group, Mesh, MeshStandardMaterial } from 'three'
 import { playBell } from '../game/audio.ts'
 import { startPlaying, usePlayGate } from '../game/gate.ts'
-import { publicAsset } from '../game/world.ts'
+import exploreUrl from '../assets/explore-web.glb?url'
 import { useExploreIn } from '../game/introCue.ts'
 
-const EXPLORE_URL = publicAsset('models/SM_Explore_web.glb')
+const EXPLORE_URL = exploreUrl
 
-function SnowWord() {
+function SnowWord({ onReady }: { onReady: () => void }) {
   const { scene } = useGLTF(EXPLORE_URL)
   const model = useMemo(() => scene.clone(true), [scene])
   const spin = useRef<Group>(null)
 
   useLayoutEffect(() => {
+    onReady()
     model.traverse((object) => {
       if (!(object instanceof Mesh)) return
       const materials = Array.isArray(object.material) ? object.material : [object.material]
@@ -28,7 +29,7 @@ function SnowWord() {
         material.emissiveIntensity = 0.18
       }
     })
-  }, [model])
+  }, [model, onReady])
 
   useFrame(({ clock }) => {
     const node = spin.current
@@ -49,6 +50,7 @@ function SnowWord() {
 }
 
 export function ExploreMark() {
+  const [wordReady, setWordReady] = useState(false)
   const phase = usePlayGate()
   const exploreIn = useExploreIn()
   if (phase !== 'opening' || !exploreIn) return null
@@ -63,6 +65,7 @@ export function ExploreMark() {
           startPlaying()
         }}
       >
+      {!wordReady && <span className="explore-text">EXPLORE</span>}
       <Canvas
         gl={{ alpha: true, antialias: true }}
         camera={{ position: [0, 0.05, 2.8], fov: 28 }}
@@ -72,11 +75,10 @@ export function ExploreMark() {
         <directionalLight position={[1.6, 2.4, 2.2]} intensity={1.6} />
         <directionalLight position={[-1.8, 0.6, -0.8]} intensity={0.35} color="#e7f0ff" />
         <Suspense fallback={null}>
-          <SnowWord />
+          <SnowWord onReady={() => setWordReady(true)} />
         </Suspense>
       </Canvas>
     </button>
   )
 }
 
-useGLTF.preload(EXPLORE_URL)

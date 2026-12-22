@@ -21,7 +21,13 @@ export function IntroVideo({ onRevealed }: IntroVideoProps) {
     if (!video) return
     beginBrush(video)
     const play = video.play()
-    if (play) play.catch(() => {})
+    if (play) play.catch(() => beginFade())
+    const timeout = window.setTimeout(() => {
+      if (video.readyState < 2) beginFade()
+    }, 12000)
+    return () => window.clearTimeout(timeout)
+    // The reveal is only scheduled once for this video instance.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const beginFade = () => {
@@ -53,6 +59,7 @@ export function IntroVideo({ onRevealed }: IntroVideoProps) {
           if (video.duration - video.currentTime <= CROSSFADE_MS / 1000) beginFade()
         }}
         onEnded={beginFade}
+        onError={beginFade}
       />
       <div className="intro-dim" />
     </div>

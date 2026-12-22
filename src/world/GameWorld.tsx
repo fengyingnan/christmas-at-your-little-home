@@ -1,12 +1,12 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
-import { use, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Box3, Color, DirectionalLight, HemisphereLight, InstancedMesh, Light, Mesh, Object3D, PerspectiveCamera, PointLight, Raycaster, Vector2, Vector3, type Group, type Intersection, type Material } from 'three'
+import { Suspense, use, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Box3, Color, DirectionalLight, HemisphereLight, InstancedMesh, Light, Mesh, Object3D, PerspectiveCamera, PointLight, Raycaster, Texture, Vector2, Vector3, type Group, type Intersection, type Material } from 'three'
 import { daylightNow } from '../game/daylight.ts'
 import { playGate } from '../game/gate.ts'
 import { items } from '../game/content.ts'
 import { unhungRewards, useGame, type BellKind } from '../game/store.ts'
-import { HOOK_PREFIX, ROOM_URL, getHookCount, hookIndex, interactId, isCollider, loadRoomUrl, publicAsset, setHookCount } from '../game/world.ts'
+import { HOOK_PREFIX, getHookCount, hookIndex, interactId, isCollider, loadRoomUrl, publicAsset, releaseRoomDownload, setHookCount } from '../game/world.ts'
 import { pointerState, stickState, worldBridge } from '../game/worldBridge.ts'
 import { MailEnvelope } from './MailEnvelope.tsx'
 
@@ -285,29 +285,53 @@ function WindowFill({ scene }: { scene: Group }) {
   return <pointLight position={position} color="#fff1d6" intensity={18} distance={7} decay={2} />
 }
 
-function Cottage() {
-  const gltf = useGLTF(use(loadRoomUrl()))
+let loadedRoom: { url: string; scene: Group } | null = null
+
+export function disposeRoomScene() {
+  if (!loadedRoom) return
+  const geometries = new Set<unknown>()
+  const materials = new Set<Material>()
+  const textures = new Set<Texture>()
+  loadedRoom.scene.traverse((object) => {
+    if (!(object instanceof Mesh)) return
+    if (!geometries.has(object.geometry)) { geometries.add(object.geometry); object.geometry.dispose() }
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material)
+  })
+  for (const material of materials) {
+    for (const value of Object.values(material)) if (value instanceof Texture) textures.add(value)
+    material.dispose()
+  }
+  for (const texture of textures) texture.dispose()
+  useGLTF.clear(loadedRoom.url)
+  loadedRoom = null
+}
+
+function Cottage({ onReady, lowQuality }: { onReady: () => void; lowQuality: boolean }) {
+  const url = use(loadRoomUrl())
+  const gltf = useGLTF(url)
   const [rig, setRig] = useState<Rig | null>(null)
 
   useLayoutEffect(() => {
+    loadedRoom = { url, scene: gltf.scene }
+    releaseRoomDownload()
     tuneImportedLights(gltf.scene)
     setRig(buildRig(gltf.scene))
-  }, [gltf])
+  }, [gltf, url])
 
   useEffect(() => {
-    if (import.meta.env.DEV) return
-    void loadRoomUrl().then((url) => {
-      if (url.startsWith('blob:')) URL.revokeObjectURL(url)
-    })
-  }, [gltf])
+    if (!rig) return
+    let second = 0
+    const first = requestAnimationFrame(() => { second = requestAnimationFrame(onReady) })
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second) }
+  }, [rig, onReady])
 
   return (
     <>
       <primitive object={gltf.scene} />
-      <MailEnvelope scene={gltf.scene} />
+      <Suspense fallback={null}><MailEnvelope scene={gltf.scene} /></Suspense>
       <InteractHover scene={gltf.scene} />
       <WindowFill scene={gltf.scene} />
-      {rig && <FallingSnow rig={rig} />}
+      {rig && <FallingSnow rig={rig} count={lowQuality ? 140 : FLAKES} />}
       {rig && <PlaySpace rig={rig} />}
     </>
   )
@@ -317,7 +341,7 @@ function PlaySpace({ rig }: { rig: Rig }) {
   return (
     <>
       <CameraRig rig={rig} />
-      <RewardBells rig={rig} />
+      <Suspense fallback={null}><RewardBells rig={rig} /></Suspense>
       {rig.hooks.length > 0 && <Hooks rig={rig} />}
     </>
   )
@@ -708,10 +732,6 @@ function Hooks({ rig }: { rig: Rig }) {
 const GOLD_BELL_URL = publicAsset('models/SM_Decor_Bell_web.glb')
 const RED_BELL_URL = publicAsset('models/SM_Decor_RedBell_web.glb')
 
-if (import.meta.env.DEV) useGLTF.preload(ROOM_URL)
-useGLTF.preload(GOLD_BELL_URL)
-useGLTF.preload(RED_BELL_URL)
-
 function BellModel({
   kind,
   position,
@@ -846,14 +866,14 @@ const FALL_BOTTOM = 0.08
 const FALL_SPAN = FALL_TOP - FALL_BOTTOM
 
 /** Snow over the clearing around the house, 1 m/s. Flakes skip the closed floor so they stay outside. */
-function FallingSnow({ rig }: { rig: Rig }) {
+function FallingSnow({ rig, count }: { rig: Rig; count: number }) {
   const ref = useRef<InstancedMesh>(null)
   const dummy = useMemo(() => new Object3D(), [])
   const layout = useMemo(() => {
-    const data = new Float32Array(FLAKES * 5)
+    const data = new Float32Array(count * 5)
     const spanX = rig.snowMaxX - rig.snowMinX
     const spanZ = rig.snowMaxZ - rig.snowMinZ
-    for (let i = 0; i < FLAKES; i++) {
+    for (let i = 0; i < count; i++) {
       let x = rig.snowMinX + Math.random() * spanX
       let z = rig.snowMinZ + Math.random() * spanZ
       const overFloor =
@@ -867,13 +887,13 @@ function FallingSnow({ rig }: { rig: Rig }) {
       data[offset + 4] = 0.01 + Math.random() * 0.01
     }
     return data
-  }, [rig])
+  }, [rig, count])
 
   useFrame(({ clock }) => {
     const mesh = ref.current
     if (!mesh) return
     const time = clock.elapsedTime
-    for (let i = 0; i < FLAKES; i++) {
+    for (let i = 0; i < count; i++) {
       const offset = i * 5
       const y = FALL_TOP - ((time + layout[offset + 2] * FALL_SPAN) % FALL_SPAN)
       dummy.position.set(
@@ -889,7 +909,7 @@ function FallingSnow({ rig }: { rig: Rig }) {
   })
 
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, FLAKES]} frustumCulled={false} userData={{ snow: true }}>
+    <instancedMesh ref={ref} args={[undefined, undefined, count]} frustumCulled={false} userData={{ snow: true }}>
       <sphereGeometry args={[0.012, 6, 4]} />
       <meshStandardMaterial color="#f7f3ee" roughness={0.45} />
     </instancedMesh>
@@ -898,14 +918,14 @@ function FallingSnow({ rig }: { rig: Rig }) {
 
 const mobileGpu = window.matchMedia('(pointer: coarse)').matches
 
-export function GameWorld() {
+export function GameWorld({ onReady, onError, lowQuality }: { onReady: () => void; onError: (error: unknown) => void; lowQuality: boolean }) {
   return (
     <Canvas
-      dpr={mobileGpu ? 1 : [1, 1.5]}
+      dpr={lowQuality ? 0.8 : mobileGpu ? 1 : [1, 1.5]}
       shadows={false}
       camera={{ fov: 52, near: 0.08, far: 40, position: [0, 1.7, 3] }}
       gl={{
-        antialias: !mobileGpu,
+        antialias: !mobileGpu && !lowQuality,
         powerPreference: mobileGpu ? 'default' : 'high-performance',
         failIfMajorPerformanceCaveat: false,
       }}
@@ -913,11 +933,12 @@ export function GameWorld() {
         gl.toneMappingExposure = 1.05
         gl.domElement.addEventListener('webglcontextlost', (event) => {
           event.preventDefault()
+          onError(new Error('WebGL 已中断'))
         })
       }}
     >
       <Daylight />
-      <Cottage />
+      <Cottage onReady={onReady} lowQuality={lowQuality} />
     </Canvas>
   )
 }

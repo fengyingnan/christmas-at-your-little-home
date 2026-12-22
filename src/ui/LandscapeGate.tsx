@@ -29,20 +29,8 @@ export function LandscapeGate() {
       const landscape = isLandscape()
       document.documentElement.classList.toggle('force-landscape', landscape)
       setVisible(showGate())
-      if (!landscape) return
-      document.querySelectorAll<HTMLElement>('.landscape-gate').forEach((node) => {
-        node.style.setProperty('display', 'none', 'important')
-        node.hidden = true
-      })
     }
-    const onChange = () => {
-      apply()
-      requestAnimationFrame(apply)
-    }
-    const loop = () => {
-      apply()
-      frame = requestAnimationFrame(loop)
-    }
+    const onChange = () => { apply(); cancelAnimationFrame(frame); frame = requestAnimationFrame(apply) }
     const landscapeQuery = window.matchMedia('(orientation: landscape)')
     apply()
     window.addEventListener('resize', onChange)
@@ -50,7 +38,6 @@ export function LandscapeGate() {
     window.visualViewport?.addEventListener('resize', onChange)
     landscapeQuery.addEventListener('change', onChange)
     screen.orientation?.addEventListener('change', onChange)
-    frame = requestAnimationFrame(loop)
     return () => {
       cancelAnimationFrame(frame)
       window.removeEventListener('resize', onChange)
